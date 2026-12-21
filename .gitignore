@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*.log
+
+# 打包与测试产物
+build/
+dist/
+output/
+opt/
+*.spec.bak
+_MEI*/
+
+# 本地临时文件
+_tmp/
+_probe_tmpdir/
+.thumb_cache/
+assets/icon_preview.png
+
+# 跨会话的私人工作笔记（含本机路径），不入库；需要时可删掉这行
+会话摘要.md
+
+# vendor 里 ExifTool 自带的测试素材不要被上面的 *.log 误伤
+!vendor/exiftool/exiftool_files/t/images/*.log
+
+# pywebview 实验的生成物（音效是从 assets 复制过去的）
+experiments/pywebview_shell/web/audio/

@@ -1,0 +1,15 @@
+# 运行必需的 Python 包
+ExifRead>=3.0,<4
+openpyxl>=3.1,<4
+Pillow>=10.0
+python-docx>=1.1,<2
+PyQt6>=6.6,<7
+reportlab>=4.0
+# HEIC / HEIF（iPhone 默认格式）的缩略图。Pillow 自身不含 HEIF 解码器，
+# 靠它注册一个 opener。打包时会一并带上（单文件版约 +8MB）。
+pillow-heif>=1.0
+
+# 可选（不是 Python 包，需要手动放置）：
+#   exiftool.exe  读取尼康等相机的快门数、RAW/HEIC 内嵌预览图
+#   ffmpeg.exe    更快地生成缩略图（没有就退回 Pillow）
+# 把这两个 exe 放到程序（或打包后的 exe）同一个文件夹即可。
