@@ -249,7 +249,8 @@ def format_exposure(value: object) -> str:
         return non_empty(value)
     if seconds >= 1:
         return f"{seconds:g} s"
-    return f"1/{int(round(1 / seconds))} s"
+    # 四舍五入取整（不用 round()：它是银行家舍入，0.4 s 的倒数 2.5 会变成 1/2 s）
+    return f"1/{max(1, int(1 / seconds + 0.5))} s"
 
 
 def parse_focal_value(value: object) -> str:
@@ -381,12 +382,31 @@ MAKE_ALIASES: dict[str, str] = {
     "zte": "ZTE", "meizu": "Meizu", "lenovo": "Lenovo", "asus": "ASUS",
     "microsoft": "Microsoft", "lg electronics": "LG", "amazon": "Amazon",
 }
-# 兜底清理用的公司后缀（长的必须排在短的后面之前）。
+# 兜底清理用的公司后缀。**长的必须排在短的之前**：format_make 命中第一个就停，
+# 短后缀排在前面会把 "Acme Imaging Corp." 截成 "Acme Imaging"。
+# 测试 test_make_suffixes_longest_first 盯着“长度非递增”这个不变量。
 MAKE_SUFFIXES: tuple[str, ...] = (
-    " corporation", " corp.", " corp", " company, ltd.", " company ltd.",
-    " company", " co.,ltd.", " co., ltd.", " co.,ltd", " co. ltd.",
-    " imaging corp.", " imaging corporation", " optical co., ltd.",
-    " inc.", " inc", " ltd.", " ltd", " gmbh", " ag", " a/s", " s.a.",
+    " imaging corporation",   # 20
+    " optical co., ltd.",     # 18
+    " imaging corp.",         # 14
+    " company, ltd.",         # 14
+    " company ltd.",          # 13
+    " corporation",           # 12
+    " co., ltd.",             # 10
+    " co.,ltd.",              # 9
+    " co. ltd.",              # 9
+    " company",               # 8
+    " co.,ltd",               # 8
+    " corp.",                 # 6
+    " corp",                  # 5
+    " inc.",                  # 5
+    " ltd.",                  # 5
+    " gmbh",                  # 5
+    " s.a.",                  # 5
+    " inc",                   # 4
+    " ltd",                   # 4
+    " a/s",                   # 4
+    " ag",                    # 3
 )
 
 

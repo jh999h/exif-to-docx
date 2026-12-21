@@ -98,8 +98,8 @@
 
 处理很多照片时会显示：已处理多少张、预计剩余时间、当前正在处理的照片。
 
-> 两个 exe 都要和 `exiftool.exe`（以及 `exiftool_files` 文件夹）放在一起，才能读快门数和
-> RAW/HEIC 内嵌预览；`dist` 里已经放好了。拷贝给别人时记得把这三样一起拷。
+> 单文件版已经把 ExifTool 打进包里，不用再单独拷 `exiftool.exe` / `exiftool_files\`。
+> 从源码自己打包（`build_windows.bat`）时，`vendor\exiftool\` 必须保留 —— 打包脚本会把它收进去。
 >
 > 单文件版要求 **exe 所在目录可写**（桌面、文档、U 盘都行）。不要放在
 > `C:\Program Files` 这类需要管理员权限的目录；如果放在只读位置，它会启动失败。
@@ -174,7 +174,7 @@ python exif_to_docx.py "C:\照片" -o 报告.xlsx --map baidu
 | 参数 | 作用 |
 | --- | --- |
 | `-o, --output` | 输出路径，后缀决定格式（`.docx/.xlsx/.pdf/.csv/.json`） |
-| `-f, --format` | 强制输出格式 |
+| `-f, --format` | 强制输出格式（`docx` / `xlsx` / `pdf` / `csv` / `json`） |
 | `--fields` | 要导出的列，逗号分隔，支持中文列名或 `all` / `default` |
 | `--no-thumbnail` | 不生成缩略图，快很多 |
 | `--thumbnail-size` / `--quality` | 缩略图尺寸（默认 `640x480`）和 JPEG 质量 |
@@ -290,9 +290,9 @@ build_windows.bat
 python -m unittest discover -s tests -v
 ```
 
-34 个用例，覆盖：数值格式化、缩略图不重名与方向、Word 表格与图片比例、
+150 个用例，覆盖：数值格式化、缩略图不重名与方向、Word 表格与图片比例、
 字段选择、排序分组、地图链接、Excel/CSV/JSON 结构、批量读取、
-取消处理、临时目录清理，以及图形界面（离屏运行，自动跳过缺失的依赖）。
+取消处理、临时目录清理、命令行参数、拨盘交互，以及图形界面（离屏运行，自动跳过缺失的依赖）。
 
 ---
 
@@ -316,7 +316,7 @@ python -m unittest discover -s tests -v
 | `report_worker.py` | 后台生成报告的 worker（QThread，2.8.3 拆出来的） |
 | `geo.py` | 坐标换算（WGS-84 ↔ GCJ-02）与地图链接 |
 | `process_utils.py` | 共享工具：查找 exe、隐藏黑窗、UTF-8 解码、临时目录、崩溃报告 |
-| `tests/` | 自动化测试（122 个） |
+| `tests/` | 自动化测试（150 个） |
 | `tools/make_icon.py` | 从 `assets/icon-source.png` 合成多尺寸 ico |
 | `build.spec` / `build_windows.bat` | 打包配置与脚本 |
 | `assets/` | 图标源图、ico、版本信息 |

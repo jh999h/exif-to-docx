@@ -158,6 +158,9 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(format_exposure("1/250"), "1/250 s")
         self.assertEqual(format_exposure(0.004), "1/250 s")
         self.assertEqual(format_exposure("2"), "2 s")
+        # 0.4 s 的倒数正好是 2.5：四舍五入应得 1/3 s，而不是银行家舍入的 1/2 s
+        self.assertEqual(format_exposure(0.4), "1/3 s")
+        self.assertEqual(format_exposure("0.4"), "1/3 s")
 
     def test_focal_length(self):
         self.assertEqual(parse_focal_value("24.0 mm"), "24mm")
@@ -186,6 +189,19 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(format_make("Apple"), "Apple")      # 手机照片
         self.assertEqual(format_make("OLYMPUS IMAGING CORP."), "Olympus")
         self.assertEqual(format_make("RICOH IMAGING COMPANY, LTD."), "Ricoh")
+
+    def test_make_suffixes_longest_first(self):
+        """回归：后缀表必须“长的在前”，否则 ``imaging corp.`` 会先被 ``corp.`` 截断。"""
+        lengths = [len(suffix) for suffix in exif_core.MAKE_SUFFIXES]
+        self.assertEqual(lengths, sorted(lengths, reverse=True),
+                         "MAKE_SUFFIXES 必须按长度降序排列，format_make 命中第一个就停")
+
+    def test_make_strips_long_company_suffixes_completely(self):
+        """回归：查不到别名的厂商也要把长后缀整个去掉，不能只剩半截。"""
+        self.assertEqual(format_make("Acme Imaging Corp."), "Acme")
+        self.assertEqual(format_make("Bar Imaging Corporation"), "Bar")
+        self.assertEqual(format_make("Foo Optical Co., Ltd."), "Foo")
+        self.assertEqual(format_make("Baz Company, Ltd."), "Baz")
 
     def test_make_never_guesses_case(self):
         """拿不准的厂商宁可原样保留，也不能把 "DJI" 猜成 "Dji"。"""
@@ -279,6 +295,18 @@ class ThumbnailTests(FixtureMixin, unittest.TestCase):
             if first and second:
                 self.assertNotEqual(first, second)
                 self.assertNotEqual(Path(first).read_bytes(), Path(second).read_bytes())
+        finally:
+            shutil.rmtree(cache, ignore_errors=True)
+
+    def test_decompression_bomb_is_treated_as_no_thumbnail(self):
+        """回归：超大像素图片（Pillow 抛 DecompressionBombError）只该让这张没有缩略图，
+        不能让异常冒泡把整份报告打挂。"""
+        cache = create_temp_dir("exif_test_bomb_")
+        try:
+            with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 100):
+                result = ffmpeg_thumbnail.generate_thumbnail_with_pillow(self.landscape, cache)
+            self.assertIsNone(result)
+            self.assertEqual(list(cache.glob("*_thumb.jpg")), [], "失败时不该留下半成品缩略图")
         finally:
             shutil.rmtree(cache, ignore_errors=True)
 
@@ -573,6 +601,35 @@ class OtherFormatsTests(FixtureMixin, unittest.TestCase):
                         if cell.data_type == "f"]
             self.assertEqual(formulas, [], f"{sheet.title} 里出现了公式单元格：{formulas}")
 
+    def test_csv_default_fields_have_single_map_column(self):
+        """回归：默认字段已含“地图”列，CSV 不能再追加一列同内容的“高德地图”。"""
+        target = self.workdir / "csv_default_map.csv"
+        build_report(self.photos, target, ReportOptions())
+        rows = list(csv.reader(io.StringIO(target.read_text(encoding="utf-8-sig"))))
+        header = rows[0]
+        self.assertEqual(header.count("地图"), 1, f"地图列重复了：{header}")
+        self.assertNotIn("高德地图", header)
+        for row in rows[1:]:
+            self.assertEqual(len(row), len(header), "每行的列数必须和表头一致")
+        map_column = header.index("地图")
+        links = [row[map_column] for row in rows[1:] if row[map_column]]
+        self.assertTrue(links, "带 GPS 的照片应该在“地图”列里有链接")
+        for link in links:
+            self.assertTrue(link.startswith("https://uri.amap.com/marker"), link)
+
+    def test_csv_appends_map_link_when_map_column_not_selected(self):
+        """没选“地图”列时，仍然额外附上地图链接列（表头用地图服务商的名字）。"""
+        target = self.workdir / "csv_no_map_field.csv"
+        build_report(self.photos, target, ReportOptions(fields=("name", "iso"), map_provider="osm"))
+        rows = list(csv.reader(io.StringIO(target.read_text(encoding="utf-8-sig"))))
+        self.assertEqual(rows[0], ["照片名称", "ISO", "OpenStreetMap", "读取错误"])
+        for row in rows[1:]:
+            self.assertEqual(len(row), len(rows[0]))
+        links = [row[2] for row in rows[1:] if row[2]]
+        self.assertTrue(links, "带 GPS 的照片应该在地图链接列里有链接")
+        for link in links:
+            self.assertTrue(link.startswith("https://www.openstreetmap.org/"), link)
+
     def test_csv_export(self):
         target = self.workdir / "report.csv"
         build_report(self.photos, target, ReportOptions(fields=("name", "iso", "latitude")))
@@ -583,6 +640,9 @@ class OtherFormatsTests(FixtureMixin, unittest.TestCase):
         self.assertIn("ISO", lines[0])
         self.assertIn("IMG_0001.jpg", text)
         self.assertTrue(target.read_bytes().startswith(b"\xef\xbb\xbf"), "CSV 需要带 BOM 才能在 Excel 里正常显示中文")
+        # 没选“地图”列时表头 = 所选字段 + 地图链接列 + 读取错误列
+        header = next(csv.reader(io.StringIO(lines[0])))
+        self.assertEqual(header[-2:], ["高德地图", "读取错误"])
 
     def test_json_export(self):
         target = self.workdir / "report.json"

@@ -92,6 +92,7 @@ DEFAULT_OUTPUT = Path("output") / "exif_report.docx"
 FIELDS_PANEL_WIDTH = 250
 LOG_EXPANDED_HEIGHT = 170
 PANEL_ANIMATION_MS = 180          # 与主题过渡同一个时长，手感一致
+CLOSE_WAIT_MS = 5000              # 关窗口时等工作线程收尾的最长时间（毫秒）
 
 
 class MainWindow(QMainWindow):
@@ -576,6 +577,7 @@ class MainWindow(QMainWindow):
         ``animate=False`` 是给测试用的：动画要等事件循环推进，测试里没法立即断言。
         """
         self._fields_panel_target = bool(visible)
+        self._stop_animation("_fields_animation")   # 上一次还没跑完的动画先停掉
         if visible:
             # 每次打开都同步一次当前选择 —— 否则上次改完没点"完成"的勾选会留着
             self.fields_selector.set_all(self.selected_fields)
@@ -596,9 +598,14 @@ class MainWindow(QMainWindow):
         animation.setEndValue(QPoint(end_x, 0))
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         if not visible:
-            animation.finished.connect(lambda: panel.setVisible(False))
+            animation.finished.connect(self._hide_fields_panel_if_closed)
         animation.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
         self._fields_animation = animation      # 保住引用，不然动画会被 GC 掉
+
+    def _hide_fields_panel_if_closed(self) -> None:
+        """收起动画结束：只有目标状态仍是“收起”时才真正隐藏（中途又点开就不动）。"""
+        if not self._fields_panel_target:
+            self.fields_panel.setVisible(False)
 
     def is_fields_panel_open(self) -> bool:
         """字段抽屉**是不是开着** —— 返回的是目标状态，不是动画中间值。
@@ -624,6 +631,7 @@ class MainWindow(QMainWindow):
         """
         visible = bool(visible)
         self._log_target = visible
+        self._stop_animation("_log_animation")      # 上一次还没跑完的动画先停掉
         # 按钮是**另一个入口**（toggled → 这里），所以这里必须回同步一次：
         # 否则"代码里直接调 _set_log_visible"会让按钮和实际状态分家 ——
         # 测试里就撞过：按钮本来就 checked，再 setChecked(True) 不触发信号，日志没出来。
@@ -645,13 +653,27 @@ class MainWindow(QMainWindow):
         animation.setEndValue(target)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         if not visible:
-            animation.finished.connect(lambda: self.log.setVisible(False))
+            animation.finished.connect(self._hide_log_if_closed)
         animation.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
         self._log_animation = animation
+
+    def _hide_log_if_closed(self) -> None:
+        """收起动画结束：只有目标状态仍是“收起”时才真正隐藏（中途又展开就不动）。"""
+        if not self._log_target:
+            self.log.setVisible(False)
 
     def is_log_visible(self) -> bool:
         """日志区是不是展开着（目标状态，理由同 is_fields_panel_open）。"""
         return bool(self._log_target)
+
+    def _stop_animation(self, name: str) -> None:
+        animation = getattr(self, name, None)
+        if animation is not None:
+            try:
+                animation.stop()
+            except RuntimeError:      # 底层对象已经没了
+                pass
+            setattr(self, name, None)
 
     def _stop_panel_animations(self) -> None:
         """停掉抽屉 / 日志的高度动画。**必须在 closeEvent 里调。**
@@ -661,13 +683,7 @@ class MainWindow(QMainWindow):
         而且崩在下一次 ``processEvents()`` 里，看起来像是别的测试挂了。
         """
         for name in ("_fields_animation", "_log_animation"):
-            animation = getattr(self, name, None)
-            if animation is not None:
-                try:
-                    animation.stop()
-                except RuntimeError:      # 底层对象已经没了
-                    pass
-                setattr(self, name, None)
+            self._stop_animation(name)
 
     # ------------------------------------------------------------ 拖放
 
@@ -814,7 +830,13 @@ class MainWindow(QMainWindow):
         )
 
     def start(self):
-        source = Path(self.source.text().strip())
+        source_text = self.source.text().strip()
+        if not source_text:
+            # Path("") 在 Windows 上等于**当前工作目录**（exists()/is_dir() 都是 True），
+            # 直接往下走会递归扫描整个工作目录。空输入必须在这里拦住。
+            QMessageBox.critical(self, "输入错误", "请先选择照片文件或照片文件夹。")
+            return
+        source = Path(source_text)
         output = Path(self.output.text().strip() or str(DEFAULT_OUTPUT))
         try:
             if not source.exists():
@@ -866,7 +888,8 @@ class MainWindow(QMainWindow):
         self.stop_button.setEnabled(running)
         for widget in (self.source, self.output, self.format_dial, self.sound_box,
                        self.sort_box, self.thumbnails_box,
-                       self.recursive_box, self.group_box, self.map_box, self.fields_button):
+                       self.recursive_box, self.group_box, self.incremental_box, self.map_box,
+                       self.fields_button):
             widget.setEnabled(not running)
 
     @pyqtSlot(str, int, int, str)
@@ -1013,6 +1036,15 @@ class MainWindow(QMainWindow):
         self._stop_panel_animations()      # 抽屉/日志动画同理，悬空动画会直接把进程搞崩
         if self.worker is not None:
             self.worker.cancel()
+        # 只 cancel 不够：QThread 还在跑就被销毁会触发 "QThread: Destroyed while thread is
+        # still running" 直接把进程带走。这里等它收尾；quit() 是线程安全的，不依赖主线程
+        # 事件循环去投递 worker 的 cancelled → thread.quit 信号。
+        thread = self.thread
+        if thread is not None and thread.isRunning():
+            thread.quit()
+            if not thread.wait(CLOSE_WAIT_MS):
+                thread.terminate()        # 兜底：绝不让运行中的线程被销毁
+                thread.wait(1000)
         super().closeEvent(event)
 
 
@@ -1040,6 +1072,19 @@ def _display_line() -> str:
         return ""
 
 
+def build_ui_font(base: QFont | None = None) -> QFont:
+    """应用级字体：解析出的中文字体族 + 一个**合法**的字号。
+
+    ``QFont.pointSizeF()`` 在基础字体只设了像素字号时返回 ``-1.0`` —— 它是真值，
+    以前写的 ``pointSizeF() or 9.0`` 兜不住，会把 ``-1`` 原样设回去。
+    """
+    family = resolve_ui_font() or (base.family() if base is not None else "")
+    font = QFont(family)
+    point_size = base.pointSizeF() if base is not None else -1.0
+    font.setPointSizeF(point_size if point_size > 0 else 9.0)
+    return font
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     # 主题不在这里设 —— MainWindow.__init__ 末尾会调 apply_theme()，
@@ -1057,9 +1102,7 @@ def main() -> int:
     # 全局字体：Qt6 不再附带字体，某些环境里它甚至枚举不到系统字体
     # （实测离屏渲染时所有控件都会退化成方块）。这里显式解析一个中文字体并
     # 设成应用级字体，避免"标签正常但输入框是方块"这类局部失效。
-    ui_font = QFont(resolve_ui_font() or app.font().family())
-    ui_font.setPointSizeF(app.font().pointSizeF() or 9.0)
-    app.setFont(ui_font)
+    app.setFont(build_ui_font(app.font()))
 
     # 应用级图标：窗口左上角、任务栏、Alt-Tab 都用它。
     # 必须在创建窗口之前设置；设成应用级就不必给每个窗口单独设。

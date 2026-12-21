@@ -612,7 +612,9 @@ class FormatDial(QWidget):
                 delta -= 360.0
             while delta < -180.0:
                 delta += 360.0
-            self._apply_angle(self._drag_from_value + delta, audible=True)
+            # 指针顺时针转（delta > 0）时盘面也要顺时针转；盘面旋转角是 spin = MARK_ANGLE - _angle，
+            # 所以 _angle 要跟着**减小**，方向才和手的动作一致。
+            self._apply_angle(self._drag_from_value - delta, audible=True)
             # 记下这一点的时刻和角度，松手时用来估算甩动速度
             self._move_samples.append((time.monotonic(), self._angle))
             del self._move_samples[:-32]
@@ -640,8 +642,10 @@ class FormatDial(QWidget):
             # 甩得够快：交给惯性，滑到停为止（真机就是这么停下来的）
             self._fling(velocity)
             return
-        # 轻点或慢慢拖：直接吸附到指针指着的那一档
-        target = self._active_index_for(self._pointer_angle(event.position()))
+        # 轻点或慢慢拖：吸附到盘面**当前**正对机身标记的那一档。
+        # 不能拿指针的绝对角度去算 —— 盘面转过的角度和指针转过的角度不是一回事
+        # （指针停在哪儿，和哪一档现在正对标记没有直接关系），那样会跳到无关档位。
+        target = self._active_index_for(self._angle)
         self._commit(target, audible=True)
 
     def leaveEvent(self, event) -> None:  # noqa: ANN001

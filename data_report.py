@@ -126,13 +126,20 @@ def csv_safe(value: object) -> object:
 def _write_csv(output_path: Path, records: list[dict[str, str]], fields: Sequence[str],
                map_provider: str = "amap") -> None:
     header = [FIELD_LABELS[field] for field in fields]
-    header += [map_provider_label(map_provider), "读取错误"]
+    extras = ["read_error"]
+    extra_header = ["读取错误"]
+    if "map" not in fields:
+        # 字段里没选“地图”时才额外附上地图链接列；选了的话“地图”列本身就是链接，
+        # 再追加一列服务商名字的同内容列就成了重复列（表头“地图”+“高德地图”）。
+        extras.insert(0, "map_url")
+        extra_header.insert(0, map_provider_label(map_provider))
+    header += extra_header
     with output_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(header)
         for record in records:
             row = [csv_safe(record.get(FIELD_KEYS[field], "")) for field in fields]
-            row += [csv_safe(record.get("map_url", "")), csv_safe(record.get("read_error", ""))]
+            row += [csv_safe(record.get(key, "")) for key in extras]
             writer.writerow(row)
 
 

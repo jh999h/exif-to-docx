@@ -210,6 +210,128 @@ class GuiTests(unittest.TestCase):
         self.assertIn("取消", window.status.text())
         window.close()
 
+    def pump(self, milliseconds: float) -> None:
+        """让事件循环跑一小段时间（给 QPropertyAnimation 用）。"""
+        deadline = time.monotonic() + milliseconds / 1000.0
+        while time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.005)
+
+    def test_empty_source_shows_error_and_does_not_start(self):
+        """回归：空输入框不能变成 Path("")（= 当前目录）然后递归扫描整个工作目录。"""
+        for text in ("", "   "):
+            window = gui.MainWindow()
+            try:
+                self.popups.clear()
+                window.source.setText(text)
+                window.start()
+                self.assertIsNone(window.thread, "空路径不该启动后台任务")
+                self.assertIsNone(window.worker)
+                self.assertTrue(
+                    any(name == "critical" and "照片" in message for name, message in self.popups),
+                    f"应弹出输入错误提示，实际：{self.popups}")
+            finally:
+                window.close()
+
+    def test_running_disables_all_option_controls(self):
+        """任务运行期间所有会改变本次任务结果的选项都要禁用（包括“增量模式”）。"""
+        window = gui.MainWindow()
+        try:
+            window._set_running(True)
+            for widget in (window.source, window.output, window.format_dial, window.sound_box,
+                           window.sort_box, window.thumbnails_box, window.recursive_box,
+                           window.group_box, window.incremental_box, window.map_box,
+                           window.fields_button):
+                self.assertFalse(widget.isEnabled(), "运行期间该控件应当禁用")
+            self.assertFalse(window.start_button.isEnabled())
+            self.assertTrue(window.stop_button.isEnabled())
+            window._set_running(False)
+            self.assertTrue(window.incremental_box.isEnabled())
+            self.assertTrue(window.start_button.isEnabled())
+        finally:
+            window.close()
+
+    def test_closing_window_waits_for_worker_thread(self):
+        """回归：关窗口时不能只 cancel 就走 —— QThread 还在跑就被销毁会直接崩进程。"""
+        import threading
+
+        import report_worker
+
+        entered = threading.Event()
+
+        def slow_report(source, output, options, *, progress=None, should_cancel=None):
+            entered.set()
+            while not (should_cancel and should_cancel()):
+                time.sleep(0.01)
+            time.sleep(0.15)            # 模拟取消后的收尾清理
+            raise report_worker.ReportCancelled()
+
+        original = report_worker.build_report
+        report_worker.build_report = slow_report
+        window = gui.MainWindow()
+        try:
+            window.source.setText(str(self.photos))
+            window.output.setText(str(self.workdir / "closing.docx"))
+            window.start()
+            thread = window.thread
+            deadline = time.monotonic() + 5
+            while not entered.is_set() and time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(0.01)
+            self.assertTrue(entered.is_set(), "后台任务没有启动")
+            window.close()
+            self.assertTrue(thread.isFinished(), "closeEvent 返回时工作线程必须已经结束")
+        finally:
+            report_worker.build_report = original
+            self.app.processEvents()
+
+    def test_fields_panel_reopened_mid_close_stays_open(self):
+        """回归：收起动画还没跑完又点开，旧动画的 finished 不能把面板重新藏掉。"""
+        window = gui.MainWindow()
+        try:
+            window._set_fields_panel_visible(False, animate=False)
+            window._set_fields_panel_visible(True, animate=True)
+            self.pump(50)
+            window._set_fields_panel_visible(False, animate=True)
+            self.pump(40)                       # 收起动画跑到一半
+            window._set_fields_panel_visible(True, animate=True)
+            self.pump(400)                      # 两个动画都早该结束了
+            self.assertTrue(window.is_fields_panel_open())
+            self.assertFalse(window.fields_panel.isHidden(), "面板被上一次收起的动画藏掉了")
+        finally:
+            window.close()
+
+    def test_log_reopened_mid_close_stays_open(self):
+        """回归：日志区收起途中又展开，旧动画结束时不能把它重新藏掉。"""
+        window = gui.MainWindow()
+        original = window.settings.value("log_visible")
+        try:
+            window._set_log_visible(True, animate=False)
+            window._set_log_visible(False, animate=True)
+            self.pump(40)
+            window._set_log_visible(True, animate=True)
+            self.pump(400)
+            self.assertTrue(window.is_log_visible())
+            self.assertFalse(window.log.isHidden(), "日志区被上一次收起的动画藏掉了")
+            self.assertEqual(window.log.maximumHeight(), gui.LOG_EXPANDED_HEIGHT)
+        finally:
+            window.settings.setValue("log_visible", original)
+            window.close()
+
+    def test_ui_font_never_gets_negative_point_size(self):
+        """回归：基础字体只设了像素字号时 pointSizeF() 是 -1（真值），不能原样设回去。"""
+        from PyQt6.QtGui import QFont
+
+        pixel_sized = QFont()
+        pixel_sized.setPixelSize(14)
+        self.assertEqual(pixel_sized.pointSizeF(), -1.0)
+        font = gui.build_ui_font(pixel_sized)
+        self.assertGreater(font.pointSizeF(), 0)
+
+        normal = QFont()
+        normal.setPointSizeF(10.5)
+        self.assertAlmostEqual(gui.build_ui_font(normal).pointSizeF(), 10.5)
+
 
 @unittest.skipUnless(PYQT_AVAILABLE, "未安装 PyQt6")
 class IconTests(unittest.TestCase):
@@ -395,6 +517,45 @@ class FormatDialTests(unittest.TestCase):
         self.assertAlmostEqual(
             dial._angle, dial._angle_for(dial._index), places=6,
             msg="松手必须精确落在档位角上（多段开关的本质）")
+
+    def test_clockwise_drag_turns_the_dial_clockwise_and_snaps_to_dial_detent(self):
+        """回归两处：
+
+        1. 顺时针拖指针时盘面也要顺时针转（以前方向相反）；
+        2. 慢慢松手时吸附到**盘面当前**正对标记的那一档，而不是指针绝对角度
+           最近的那一档（以前会跳到无关档位）。
+        """
+        from PyQt6.QtCore import QEvent, QPointF
+
+        from format_dial import DIAL_FORMATS, MARK_ANGLE, FormatDial, shortest_delta
+
+        dial = FormatDial()
+        dial.set_muted(True)
+        dial.resize(200, 200)          # 中心 (100,100)
+
+        def screen_angles():
+            spin = MARK_ANGLE - dial._angle
+            return [(spin + dial._angle_for(i)) % 360.0 for i in range(len(DIAL_FORMATS))]
+
+        before = screen_angles()
+        # 12 点按下 → 拖到 3 点：指针顺时针转了 90°
+        self._send_mouse(dial, QEvent.Type.MouseButtonPress, 100, 40)
+        self._send_mouse(dial, QEvent.Type.MouseMove, 130, 70)
+        self._send_mouse(dial, QEvent.Type.MouseMove, 160, 100)
+        after = screen_angles()
+        for index, (old, new) in enumerate(zip(before, after)):
+            self.assertAlmostEqual(shortest_delta(old, new), 90.0, places=6,
+                                   msg=f"第 {index} 档没有跟着指针顺时针转 90°")
+
+        expected = dial._active_index_for(dial._angle)
+        # 指针停在 3 点方向（0°）：它"最近"的档位和盘面正对标记的档位并不是同一个
+        pointer_index = dial._active_index_for(dial._pointer_angle(QPointF(160, 100)))
+        self.assertNotEqual(expected, pointer_index,
+                            "这个用例要能区分“按盘面角度”和“按指针角度”，两者不该相同")
+        self._send_mouse(dial, QEvent.Type.MouseButtonRelease, 160, 100)
+        self.assertEqual(dial._index, expected, "松手应吸附到盘面当前正对标记的那一档")
+        self.assertEqual(dial.current_suffix(), DIAL_FORMATS[expected][3])
+        self.assertAlmostEqual(dial._angle, dial._angle_for(expected), places=6)
 
     def test_clicking_the_hub_advances_one_detent(self):
         """点轴心 = 按一下旋钮：直接跳一档。"""

@@ -59,7 +59,7 @@ class ConsoleArgumentParser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = ConsoleArgumentParser(
         prog="exif_to_docx",
-        description="读取照片 EXIF 信息并生成 DOCX / XLSX / CSV / JSON 报告。",
+        description="读取照片 EXIF 信息并生成 DOCX / XLSX / PDF / CSV / JSON 报告。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "可用字段：" + "、".join(f"{key}({label})" for key, label in FIELD_LABELS.items()) + "\n"
@@ -69,8 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", nargs="?", type=Path, help="照片文件或照片目录（省略则打开图形界面）")
     parser.add_argument("-o", "--output", type=Path,
                         default=Path("output") / "exif_report.docx",
-                        help="输出路径，后缀决定格式：.docx/.xlsx/.csv/.json")
-    parser.add_argument("-f", "--format", choices=("docx", "xlsx", "csv", "json"),
+                        help="输出路径，后缀决定格式：.docx/.xlsx/.pdf/.csv/.json")
+    parser.add_argument("-f", "--format", choices=tuple(suffix.lstrip(".") for suffix in OUTPUT_SUFFIXES),
                         help="输出格式，省略时按 --output 的后缀判断")
     parser.add_argument("--fields", default=None,
                         help="要导出的列，逗号分隔，例如 文件名,拍摄日期,ISO；默认(default)或 all 也行")
@@ -155,6 +155,11 @@ def run(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.selftest:
         return run_selftest()
+    if args.input is None:
+        # 只给了选项、没给照片路径：别把 None 一路传到 find_photos 里炸出 TypeError
+        safe_print("缺少输入路径：请指定照片文件或照片文件夹（不带任何参数运行会打开图形界面）。",
+                   file=sys.stderr)
+        return EXIT_ERROR
 
     # 运行日志：latest.log（本次）/ debug.log（含 DEBUG）/ 按日期归档
     setup_logging(console=not args.quiet)

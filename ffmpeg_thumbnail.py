@@ -37,6 +37,11 @@ PREVIEW_TAGS = ("PreviewImage", "JpgFromRaw", "OtherImage", "ThumbnailImage")
 
 _heif_registered = False
 
+# 读图/解码失败都只意味着“这张没有缩略图”，不能冒泡把整份报告打挂。
+# 除了 OSError/ValueError，还要接住 Pillow 对超大像素图片抛的 DecompressionBombError
+# （它继承自 Exception，不是 OSError）。
+_IMAGE_ERRORS = (OSError, ValueError, Image.DecompressionBombError)
+
 # python-docx 判断图片格式时**不看**文件后缀，而是按下面这些头部特征匹配
 # （见 docx/image/__init__.py 的 SIGNATURES）。JPEG 要求第 6 个字节开始是
 # "JFIF" 或 "Exif"；FFmpeg 对没有 JFIF 段的输入（多数相机直出 JPEG）会先写
@@ -99,7 +104,7 @@ def ensure_docx_compatible(
         with Image.open(path) as image:
             image.load()
             saved = _save_thumbnail(image, path, size, quality)
-    except (OSError, ValueError):
+    except _IMAGE_ERRORS:
         path.unlink(missing_ok=True)
         return None
     return str(saved) if saved is not None else None
@@ -116,7 +121,7 @@ def _save_thumbnail(image: Image.Image, output_path: Path, size: tuple[int, int]
         corrected = ImageOps.exif_transpose(image)
         thumbnail = ImageOps.contain(corrected.convert("RGB"), size)
         thumbnail.save(output_path, format="JPEG", quality=quality, progressive=True)
-    except (OSError, ValueError):
+    except _IMAGE_ERRORS:
         output_path.unlink(missing_ok=True)
         return None
     return output_path
@@ -158,7 +163,7 @@ def generate_raw_preview_with_exiftool(
                 with Image.open(BytesIO(result.stdout)) as image:
                     image.load()
                     saved = _save_thumbnail(image, output_path, size, quality)
-            except (OSError, ValueError):
+            except _IMAGE_ERRORS:
                 output_path.unlink(missing_ok=True)
                 continue
             if saved is not None:
@@ -173,7 +178,7 @@ def get_exif_orientation(photo_path: Path) -> int:
     try:
         with Image.open(photo_path) as image:
             return int(image.getexif().get(274, 1))
-    except (OSError, ValueError, TypeError):
+    except _IMAGE_ERRORS + (TypeError,):
         return 1
 
 
@@ -223,7 +228,7 @@ def generate_thumbnail_with_pillow(
         with Image.open(photo_path) as image:
             image.load()
             saved = _save_thumbnail(image, output_path, size, quality)
-    except (OSError, ValueError):
+    except _IMAGE_ERRORS:
         output_path.unlink(missing_ok=True)
         return None
     return str(saved) if saved is not None else None
@@ -259,7 +264,7 @@ def image_aspect_ratio(path: str | Path) -> float | None:
     try:
         with Image.open(path) as image:
             width, height = image.size
-    except (OSError, ValueError):
+    except _IMAGE_ERRORS:
         return None
     return (width / height) if height else None
 
