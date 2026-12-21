@@ -24,3 +24,6 @@ assets/icon_preview.png
 
 # pywebview 实验的生成物（音效是从 assets 复制过去的）
 experiments/pywebview_shell/web/audio/
+
+# 本地参考用的 Qt 源码（LGPL/GPL，仅查阅，不入库）
+qpropertyanimation.cpp
