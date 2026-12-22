@@ -27,3 +27,8 @@ experiments/pywebview_shell/web/audio/
 
 # 本地参考用的 Qt 源码（LGPL/GPL，仅查阅，不入库）
 qpropertyanimation.cpp
+
+# 本地素材与实验代码，不上传
+*.psd
+* iPhone录制版.m4a
+experiments/
