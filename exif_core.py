@@ -35,7 +35,12 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 from docx.table import _Cell
 
-from ffmpeg_thumbnail import cleanup_thumbnails, generate_thumbnail, image_aspect_ratio
+from ffmpeg_thumbnail import (
+    cleanup_thumbnails,
+    generate_thumbnail,
+    image_aspect_ratio,
+    is_docx_compatible_image,
+)
 from geo import DEFAULT_MAP_PROVIDER, map_link, map_provider_label
 from perf_stats import RunStats, describe_drive, drive_kind
 from process_utils import create_temp_dir, find_exiftool, human_size, run_capture
@@ -1021,13 +1026,20 @@ class ReportCache:
     ⚠️ **引入状态就要负责失效**：以 (路径, 大小, 修改时间) 为准，任何一项变了
     就重读。照片改名 = 新条目（旧条目会在 :meth:`commit` 时连同缩略图一起清掉）。
     缓存只影响"读多少"，**不影响报告内容** —— 报告永远包含全部照片。
+
+    缩略图文件名里带上了尺寸和质量（``{hash}-{w}x{h}q{quality}.jpg``），
+    所以用 ``--thumbnail-size`` / ``--quality`` 换了参数不会拿到旧图；
+    不同参数的缩略图可以同时留在磁盘上。
     """
 
     VERSION = 1
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, thumbnail_box: tuple[int, int] = (640, 480),
+                 thumbnail_quality: int = 82) -> None:
         self.directory = directory
         self.thumbs = directory / "thumbs"
+        self.thumbnail_box = tuple(thumbnail_box)
+        self.thumbnail_quality = int(thumbnail_quality)
         self._items: dict[str, dict] = {}
         self._fresh: set[str] = set()
         self._load()
@@ -1040,7 +1052,7 @@ class ReportCache:
         try:
             directory = cache_directory()
             directory.mkdir(parents=True, exist_ok=True)
-            return cls(directory)
+            return cls(directory, options.thumbnail_box, options.thumbnail_quality)
         except OSError:
             return None
 
@@ -1062,10 +1074,19 @@ class ReportCache:
         except OSError:
             return str(photo)
 
+    @staticmethod
+    def _hash(key: str) -> str:
+        return hashlib.sha1(key.encode("utf-8")).hexdigest()[:20]
+
+    def _thumb_name(self, key: str) -> str:
+        width, height = self.thumbnail_box
+        return f"{self._hash(key)}-{width}x{height}q{self.thumbnail_quality}.jpg"
+
     # ---------------------------------------------------------------- 读写
     def load(self, photo: Path) -> tuple[PhotoFields, Path | None] | None:
         """命中返回 ``(字段, 缩略图路径)``；未命中/已失效返回 ``None``。"""
-        record = self._items.get(self._key(photo))
+        key = self._key(photo)
+        record = self._items.get(key)
         if not isinstance(record, dict):
             return None
         try:
@@ -1077,9 +1098,9 @@ class ReportCache:
         fields = record.get("fields")
         if not isinstance(fields, dict):
             return None
-        thumb_name = record.get("thumb")
-        thumb = self.thumbs / str(thumb_name) if thumb_name else None
-        if thumb is not None and not thumb.is_file():
+        thumb = self.thumbs / self._thumb_name(key)
+        # 文件不存在或内容不是 Word 认得的图片（损坏/被改坏）都当作没有，交给后面重新生成
+        if not thumb.is_file() or not is_docx_compatible_image(thumb):
             thumb = None
         return ({str(name): str(value) for name, value in fields.items()}, thumb)
 
@@ -1089,16 +1110,23 @@ class ReportCache:
         except OSError:
             return
         key = self._key(photo)
-        thumb_name = None
+        previous = self._items.get(key)
+        thumb_name = previous.get("thumb") if isinstance(previous, dict) else None
         if thumbnail is not None:
             try:
                 self.thumbs.mkdir(parents=True, exist_ok=True)
-                thumb_name = f"{hashlib.sha1(key.encode('utf-8')).hexdigest()[:20]}.jpg"
+                thumb_name = self._thumb_name(key)
                 target = self.thumbs / thumb_name
-                if Path(thumbnail).resolve() != target.resolve():
-                    shutil.copy2(thumbnail, target)
+                source = Path(thumbnail)
+                if source.resolve() != target.resolve():
+                    # 先写临时文件再替换，写到一半被打断也不会留下坏图
+                    temp = target.with_name(target.name + ".tmp")
+                    shutil.copy2(source, temp)
+                    os.replace(temp, target)
             except (OSError, ValueError):
-                thumb_name = None
+                pass
+        if thumb_name and not (self.thumbs / str(thumb_name)).is_file():
+            thumb_name = None
         self._items[key] = {
             "size": stat.st_size,
             "mtime": int(stat.st_mtime),
@@ -1108,20 +1136,42 @@ class ReportCache:
         self._fresh.add(key)
 
     def commit(self) -> None:
-        """写回索引，顺手清掉"照片已经不在了"的条目和它们的缩略图。"""
+        """写回索引，并清掉孤儿缩略图（照片已删、或索引里没有任何条目引用的文件）。"""
         alive: dict[str, dict] = {}
         for key, record in self._items.items():
             if key not in self._fresh:
                 try:
                     if not Path(key).is_file():
-                        thumb_name = record.get("thumb")
-                        if thumb_name:
-                            (self.thumbs / str(thumb_name)).unlink(missing_ok=True)
                         continue
                 except OSError:
                     pass
             alive[key] = record
         self._items = alive
+
+        # 对账：索引引用的文件、以及任何现存照片按当前/其它参数命名规则生成的缩略图都保留；
+        # 其余（照片没了、旧版遗留、上次写了一半的 .tmp）一律删掉。
+        keep: set[str] = set()
+        prefixes = {self._hash(key) for key in alive}
+        for record in alive.values():
+            thumb_name = record.get("thumb") if isinstance(record, dict) else None
+            if thumb_name:
+                keep.add(str(thumb_name))
+        referenced = set(keep)
+        try:
+            candidates = list(self.thumbs.glob("*.jpg")) if self.thumbs.is_dir() else []
+            for candidate in candidates:
+                name = candidate.name
+                if name in referenced:
+                    continue
+                prefix = name.split("-", 1)[0]
+                if prefix in prefixes and "q" in name:
+                    continue                       # 同一张照片、别的参数生成的缩略图，留着
+                candidate.unlink(missing_ok=True)
+            for leftover in self.thumbs.glob("*.tmp") if self.thumbs.is_dir() else []:
+                leftover.unlink(missing_ok=True)
+        except OSError:
+            pass
+
         try:
             payload = {"version": self.VERSION, "items": self._items}
             (self.directory / "index.json").write_text(
@@ -1210,9 +1260,9 @@ def prepare_photos(
         stats.thumbnails_made = sum(1 for value in thumbnails.values() if value)
         stats.workers = options.effective_workers(len(ordered))
 
-    # 增量：把这次真正读到的存回去（命中的不用重存，它们本来就在缓存里）
+    # 增量：所有照片都回写 —— 命中但缺缩略图/缩略图损坏的，这次重新生成后要补回缓存
     if cache is not None:
-        for photo in pending:
+        for photo in photo_list:
             cache.store(photo, fields.get(photo, {}), thumbnails.get(photo))
         cache.commit()
 

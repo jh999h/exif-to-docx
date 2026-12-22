@@ -1012,10 +1012,10 @@ class IncrementalCacheTests(FixtureMixin, unittest.TestCase):
     第二次跑命中、改了文件必须重读、缓存目录不可用时不能崩。
     """
 
-    def _run(self, name: str, *, incremental: bool = True):
+    def _run(self, name: str, *, incremental: bool = True, **kwargs):
         # 每个测试用一个**独立**缓存目录：同一个类共享 workdir，共用缓存会互相污染
         cache_dir = self.workdir / "cache" / self._testMethodName
-        options = ReportOptions(incremental=incremental)
+        options = ReportOptions(incremental=incremental, **kwargs)
         with unittest.mock.patch("exif_core.cache_directory", return_value=cache_dir):
             return build_report(self.photos, self.workdir / name, options)
 
@@ -1037,6 +1037,59 @@ class IncrementalCacheTests(FixtureMixin, unittest.TestCase):
         again = self._run("changed.xlsx")
         self.assertEqual(again.stats.cached_photos, again.total - 1,
                          "只有被改过的那一张该重读")
+
+    def test_changed_thumbnail_options_do_not_reuse_old_thumbnails(self):
+        cache_dir = self.workdir / "cache" / self._testMethodName
+        self._run("small.xlsx")
+        small = {p.name for p in (cache_dir / "thumbs").glob("*.jpg")}
+        self.assertTrue(small and all("-640x480q82.jpg" in n for n in small))
+        self._run("large.xlsx", thumbnail_box=(1280, 960), thumbnail_quality=90)
+        large = {p.name for p in (cache_dir / "thumbs").glob("*.jpg")}
+        new_files = large - small
+        self.assertEqual(len(new_files), len(small),
+                         "缩略图参数变了，每张都要按新尺寸重新生成")
+        self.assertTrue(all("-1280x960q90.jpg" in n for n in new_files))
+        self.assertTrue(small <= large, "旧参数的缩略图仍保留，切回去不用重算")
+
+    def test_orphan_thumbnails_are_removed_on_commit(self):
+        cache_dir = self.workdir / "cache" / self._testMethodName
+        self._run("base.xlsx")
+        thumbs = cache_dir / "thumbs"
+        orphan = thumbs / ("0" * 20 + "-640x480q82.jpg")
+        orphan.write_bytes(b"orphan")
+        half = thumbs / "whatever.tmp"
+        half.write_bytes(b"tmp")
+        photo = self.landscape
+        photo_backup = self.workdir / "landscape_backup.jpg"
+        shutil.copy2(photo, photo_backup)
+        photo.unlink()
+        try:
+            self._run("after_delete.xlsx")
+        finally:
+            shutil.copy2(photo_backup, photo)
+        self.assertFalse(orphan.exists(), "没人引用的孤儿缩略图要被清掉")
+        self.assertFalse(half.exists())
+        remaining = {p.name for p in thumbs.glob("*.jpg")}
+        self.assertEqual(len(remaining), 5, "被删照片的缩略图随条目一起清掉，其余保留")
+
+    def test_corrupted_or_missing_cached_thumbnail_is_regenerated_and_rewritten(self):
+        cache_dir = self.workdir / "cache" / self._testMethodName
+        self._run("base.xlsx")
+        thumbs = cache_dir / "thumbs"
+        files = sorted(thumbs.glob("*.jpg"))
+        files[0].write_bytes(b"not a jpeg")       # 内容损坏
+        files[1].unlink()                         # 文件丢失
+        result = self._run("repair.xlsx")
+        self.assertEqual(result.total, 7)
+        self.assertEqual(len(list(thumbs.glob("*.jpg"))), 6, "两张都要补回缓存")
+        for path in thumbs.glob("*.jpg"):
+            with open(path, "rb") as handle:
+                head = handle.read(8)
+            self.assertTrue(head.startswith(b"\xff\xd8") or head.startswith(b"\x89PNG"),
+                            f"{path.name} 不是有效图片")
+        # 修好之后再跑，缩略图全部命中，不用重新生成
+        again = self._run("again.xlsx")
+        self.assertEqual(again.stats.cached_photos, again.total)
 
     def test_cache_directory_lives_under_the_app_folder(self):
         """缓存必须落在 ``exif_to_docx\\cache``，**不能**直接放在 ``%LOCALAPPDATA%\\cache``。
