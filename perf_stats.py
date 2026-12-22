@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """运行性能统计：分段耗时、峰值内存、来源盘类型。
 
 **为什么需要这个模块**：2026-10-10 在 Surface Pro 3（i3-4020Y 双核 1.5GHz /

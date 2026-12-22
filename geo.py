@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """坐标系换算与地图链接生成。
 
 照片 EXIF 里的经纬度是 **WGS-84**（GPS 卫星原始坐标，国际通用）。

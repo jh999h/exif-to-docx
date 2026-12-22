@@ -1,4 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """统一入口：带参数时跑命令行，不带参数时打开图形界面。
+
+Copyright (C) 2026 exif to docx contributors
+本程序是自由软件，按 GNU General Public License 第 2 版（或更高版本）发布，
+详见项目根目录的 LICENSE 文件。
 
 命令行示例::
 

@@ -277,6 +277,7 @@ python -m unittest discover -s tests -v
 | `vendor/exiftool/` | 打包用的 ExifTool 源文件（别删） |
 | `photos/`、`IMG_4981.JPG` | 示例照片；`IMG_4981.JPG` 是确认拨盘档位顺序用的真机照片 |
 | `experiments/` | 实验代码（pywebview 界面复刻），不影响主程序 |
+| `LICENSE` | 许可证全文（GNU GPL v2） |
 | `requirements.txt` | Python 依赖清单 |
 
 ---
@@ -292,6 +293,21 @@ python -m unittest discover -s tests -v
 | 界面设置 | 自动保存（输入、输出、字段、主题、拨盘音效等），下次启动恢复 |
 
 日志目录不可写时会退回系统临时目录；界面里的“日志”按钮可以直接打开日志目录。
+
+---
+
+## 许可证
+
+本项目以 **GNU General Public License v2**（GPL v2，或你选择的任何更高版本）发布，
+全文见 [LICENSE](LICENSE)。
+
+分发修改后的版本或打包后的 EXE 时，需要同时提供对应的源代码，并保持相同的许可证。
+
+第三方组件：
+
+- **PyQt6**（界面）：GPL v3，本项目按 GPL v2-or-later 与其兼容；
+- **ExifTool**（`vendor/exiftool/`，打进 EXE）：Artistic License / GPL 双许可；
+- 其余 Python 依赖（python-docx、openpyxl、reportlab、Pillow 等）各自保留原许可证。
 
 ---
 

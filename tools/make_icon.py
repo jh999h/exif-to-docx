@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """生成程序图标（assets/icon.ico）。
 
 用法::

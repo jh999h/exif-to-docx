@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """拨盘的"咔哒"声：用 QSoundEffect 播放两声短音效。
 
 音源有两套，**优先用真实录音**：

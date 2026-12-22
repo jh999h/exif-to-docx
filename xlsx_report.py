@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Excel 报告生成。
 
 与 Word 报告共用 :func:`exif_core.prepare_photos`，因此缩略图同样是
