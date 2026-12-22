@@ -305,8 +305,8 @@ python -m unittest discover -s tests -v
 
 第三方组件：
 
-- **PyQt6**（界面）：GPL v3，本项目按 GPL v2-or-later 与其兼容；
-- **ExifTool**（`vendor/exiftool/`，打进 EXE）：Artistic License / GPL 双许可；
+- **PyQt6**（界面）：GPL v3（或商业授权）。本项目以 GPL v2-or-later 发布，按 GPL v3 第 13 条“与 GPL v3 组合”的规定可以一起分发；如果你将来想改成**纯 GPL v2**（不带 "or later"），就必须换掉 PyQt6（例如改用 LGPL 的 PySide6，或买 PyQt6 商业授权）。
+- **ExifTool**（`vendor/exiftool/`，打进 EXE）：Artistic License / GPL 双许可，可任选其一。
 - 其余 Python 依赖（python-docx、openpyxl、reportlab、Pillow 等）各自保留原许可证。
 
 ---
