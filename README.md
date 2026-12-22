@@ -275,7 +275,7 @@ python -m unittest discover -s tests -v
 | `build.spec` / `build_windows.bat` | 打包配置与脚本 |
 | `assets/` | 图标源图、ico、版本信息、拨盘音效 |
 | `vendor/exiftool/` | 打包用的 ExifTool 源文件（别删） |
-| `photos/`、`IMG_4981.JPG` | 示例照片；`IMG_4981.JPG` 是确认拨盘档位顺序用的真机照片 |
+| `photos/` | 示例照片 |
 | `experiments/` | 实验代码（pywebview 界面复刻），不影响主程序 |
 | `LICENSE` | 许可证全文（GNU GPL v3） |
 | `requirements.txt` | Python 依赖清单 |

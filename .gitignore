@@ -32,3 +32,6 @@ qpropertyanimation.cpp
 *.psd
 * iPhone录制版.m4a
 experiments/
+
+# 根目录误入的真机照片（确认拨盘档位顺序用的素材，只留本地）
+/IMG_4981.JPG
