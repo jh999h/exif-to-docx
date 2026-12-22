@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """输出格式拨盘：相机模式转盘风格的多段开关。
 
 设计目标是把"选输出格式"从下拉框变成一个可以拨的转盘，转动时发出咔哒声。

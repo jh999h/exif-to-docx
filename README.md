@@ -277,7 +277,7 @@ python -m unittest discover -s tests -v
 | `vendor/exiftool/` | 打包用的 ExifTool 源文件（别删） |
 | `photos/`、`IMG_4981.JPG` | 示例照片；`IMG_4981.JPG` 是确认拨盘档位顺序用的真机照片 |
 | `experiments/` | 实验代码（pywebview 界面复刻），不影响主程序 |
-| `LICENSE` | 许可证全文（GNU GPL v2） |
+| `LICENSE` | 许可证全文（GNU GPL v3） |
 | `requirements.txt` | Python 依赖清单 |
 
 ---
@@ -298,15 +298,15 @@ python -m unittest discover -s tests -v
 
 ## 许可证
 
-本项目以 **GNU General Public License v2**（GPL v2，或你选择的任何更高版本）发布，
+本项目以 **GNU General Public License v3**（GPL v3，或你选择的任何更高版本）发布，
 全文见 [LICENSE](LICENSE)。
 
 分发修改后的版本或打包后的 EXE 时，需要同时提供对应的源代码，并保持相同的许可证。
 
 第三方组件：
 
-- **PyQt6**（界面）：GPL v3（或商业授权）。本项目以 GPL v2-or-later 发布，按 GPL v3 第 13 条“与 GPL v3 组合”的规定可以一起分发；如果你将来想改成**纯 GPL v2**（不带 "or later"），就必须换掉 PyQt6（例如改用 LGPL 的 PySide6，或买 PyQt6 商业授权）。
-- **ExifTool**（`vendor/exiftool/`，打进 EXE）：Artistic License / GPL 双许可，可任选其一。
+- **PyQt6**（界面）：GPL v3（或商业授权），与本项目许可证一致；
+- **ExifTool**（`vendor/exiftool/`，打进 EXE）：Artistic License / GPL 双许可，可任选其一；
 - 其余 Python 依赖（python-docx、openpyxl、reportlab、Pillow 等）各自保留原许可证。
 
 ---

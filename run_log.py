@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """运行日志：latest.log / debug.log / 按日期归档。
 
 仿 Minecraft 的日志约定，几个文件各有分工：

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PDF 报告：把照片信息排成一张可分页的表格。
 
 为什么加 PDF：手机、平板、别人的电脑都能直接打开，不依赖 Office。

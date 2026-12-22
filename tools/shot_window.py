@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """给 pywebview 实验窗口截图。
 
 为什么不用 PrintWindow：WebView2 的内容是**硬件合成**的，PrintWindow 抓窗口 DC

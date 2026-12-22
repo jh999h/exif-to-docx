@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CSV / JSON 报告：方便后续用 Excel、pandas 或其他工具继续分析。
 
 这两种格式不包含图片，因此速度最快，适合先把上千张照片的信息导出来。

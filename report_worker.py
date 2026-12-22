@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """后台生成报告的工作线程。
 
 从 ``exif_to_docx_gui`` 拆出来的。界面跟它打交道只有四件事：

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """主题：WinUI 3 (Fluent) 的浅色 / 深色两套 token、QSS 模板，以及切换时的颜色插值。
 
 从 ``exif_to_docx_gui`` 拆出来的。这里**只有数据和纯函数**，一个控件都不碰 ——

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Windows 进程与外部工具（ExifTool / FFmpeg）的共享辅助函数。
 
 原来 ``exif_core.py`` 和 ``ffmpeg_thumbnail.py`` 各有一份

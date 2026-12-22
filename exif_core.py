@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """照片 EXIF 读取与 Word 报告生成。
 
 本模块同时为 Excel/CSV/JSON 报告提供共享的“准备数据”流程：

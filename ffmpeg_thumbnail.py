@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """缩略图生成：优先 ExifTool 内嵌预览（RAW/HEIC），其次 FFmpeg，最后 Pillow。
 
 设计要点：

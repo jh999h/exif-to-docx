@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """报告字段勾选。
 
 从 ``exif_to_docx_gui`` 拆出来的（那个文件当时 1000 多行，塞了四件事）。
