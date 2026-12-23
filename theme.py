@@ -21,15 +21,19 @@ import os
 #   * accent 只出现在**主操作**和**聚焦态**
 #
 # ⚠️ 深色模式有一条必须遵守的规矩：**accent 要变亮，而且文字从白改黑**。
-#    深色背景上继续用 #005FB8，按钮会整个陷进背景；而亮蓝配白字会晃眼。
+#    深色背景上继续用深色 amber，按钮会整个陷进背景；而亮 amber 配白字会晃眼。
+#
+# 强调色是琥珀色（与拨盘的尼康黄同色系）：浅色用偏深的 #BA7517 才压得住
+# 浅灰底，深色用提亮的 #E8A33D 才不会糊进 #202020。主按钮是"亮 amber 底 +
+# 深色字"，跟 mockup 一致。
 #
 # 拨盘不在这里 —— 它是自绘的，配色见 format_dial.py 的 DIAL_PALETTE，
 # 由主窗口切主题时调 set_dark() 同步。
 THEME_LIGHT: dict[str, str] = {
     "bg": "#F3F3F3", "card": "#FFFFFF", "stroke": "#E5E5E5", "field": "#FDFDFD",
     "underline": "#8A8A8A", "ink": "#1A1A1A", "ink2": "#5D5D5D", "ink3": "#9A9A9A",
-    "accent": "#005FB8", "accent_hover": "#1873C7", "accent_press": "#004C93",
-    "on_accent": "#FFFFFF", "accent_disabled": "#C9C9C9",
+    "accent": "#BA7517", "accent_hover": "#CC8421", "accent_press": "#9E6212",
+    "on_accent": "#1E1E1E", "accent_disabled": "#DDD0BC",
     "btn_hover": "#F5F5F5", "btn_press": "#EDEDED", "btn_disabled": "#FAFAFA",
     "log_bg": "#1F1F1F", "log_ink": "#D6D6D6", "track": "#E0E0E0",
 }
@@ -37,8 +41,8 @@ THEME_LIGHT: dict[str, str] = {
 THEME_DARK: dict[str, str] = {
     "bg": "#202020", "card": "#2B2B2B", "stroke": "#3A3A3A", "field": "#2D2D2D",
     "underline": "#9A9A9A", "ink": "#FFFFFF", "ink2": "#C5C5C5", "ink3": "#7A7A7A",
-    "accent": "#60CDFF", "accent_hover": "#8ADBFF", "accent_press": "#3FB8E8",
-    "on_accent": "#000000", "accent_disabled": "#4A4A4A",
+    "accent": "#E8A33D", "accent_hover": "#F2B45C", "accent_press": "#D08E2A",
+    "on_accent": "#1E1E1E", "accent_disabled": "#4A4133",
     "btn_hover": "#323232", "btn_press": "#3A3A3A", "btn_disabled": "#262626",
     "log_bg": "#1A1A1A", "log_ink": "#D0D0D0", "track": "#3A3A3A",
 }
@@ -100,9 +104,16 @@ QWidget {{
     font-size: 10pt;
 }}
 QMainWindow {{ background: {t['bg']}; }}
+/* 标签 / 复选框放在卡片上时不能露出主题底色的方块（QWidget 规则会把背景铺满它们） */
+QLabel, QCheckBox {{ background: transparent; }}
 QLabel#title {{ color: {t['ink']}; font-size: 22pt; font-weight: 600; }}
 QLabel#subtitle {{ color: {t['ink2']}; font-size: 10pt; }}
-QLabel#statusLabel {{ color: {t['ink2']}; font-weight: 600; padding: 2px; }}
+QLabel#statusLabel {{ color: {t['ink2']}; font-size: 9pt; padding: 0; }}
+/* 拨盘右侧：格式名下面那行说明小字，用强调色 */
+QLabel#formatDesc {{ color: {t['accent']}; font-size: 9pt; }}
+/* 底部工具状态：比进度文字更淡，上面用一条细分隔线隔开 */
+QLabel#toolStatus {{ color: {t['ink3']}; font-size: 9pt; }}
+QFrame#divider {{ background: {t['stroke']}; border: none; min-height: 1px; max-height: 1px; }}
 QLabel#dialCaption {{ color: {t['ink2']}; }}
 /* 拨盘旁"当前格式"：提成大字，一眼看出选的是什么 */
 QLabel#formatName {{ color: {t['ink']}; font-size: 15pt; font-weight: 600; }}
@@ -175,13 +186,13 @@ QPushButton#secondaryButton:pressed {{ background: {t['btn_press']}; }}
 QPushButton#secondaryButton:disabled {{ background: {t['btn_disabled']}; color: {t['ink3']}; }}
 
 QProgressBar {{
-    min-height: 4px;
-    max-height: 4px;
+    min-height: 6px;
+    max-height: 6px;
     border: none;
-    border-radius: 2px;
+    border-radius: 3px;
     background: {t['track']};
 }}
-QProgressBar::chunk {{ border-radius: 2px; background: {t['accent']}; }}
+QProgressBar::chunk {{ border-radius: 3px; background: {t['accent']}; }}
 
 /* 日志区：深色等宽，语义上就是"控制台" */
 QTextEdit {{

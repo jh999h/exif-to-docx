@@ -3,8 +3,8 @@
 # exe 文件属性里显示的版本信息（PyInstaller 的 --version-file 格式）。
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 8, 8, 0),
-    prodvers=(2, 8, 8, 0),
+    filevers=(2, 9, 0, 0),
+    prodvers=(2, 9, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,11 +17,11 @@ VSVersionInfo(
       StringTable('080404B0', [
         StringStruct('CompanyName', 'exif to docx'),
         StringStruct('FileDescription', '照片 EXIF 信息整理器'),
-        StringStruct('FileVersion', '2.8.8.0'),
+        StringStruct('FileVersion', '2.9.0.0'),
         StringStruct('InternalName', 'exif_to_docx'),
         StringStruct('OriginalFilename', 'exif_to_docx.exe'),
         StringStruct('ProductName', 'EXIF 照片信息整理器'),
-        StringStruct('ProductVersion', '2.8.8.0')])
+        StringStruct('ProductVersion', '2.9.0.0')])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])
   ]

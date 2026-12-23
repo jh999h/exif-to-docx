@@ -58,6 +58,15 @@ DIAL_FORMATS: tuple[tuple[str, str, str, str], ...] = (
     ("M", "JSON", "JSON 数据", ".json"),
 )
 
+# 每个格式在右侧的大字名称下面配一行说明小字（后缀 -> 说明）
+DIAL_DESCRIPTIONS: dict[str, str] = {
+    ".pdf": "版式固定，适合打印与分享",
+    ".docx": "Word 文档，可继续编辑",
+    ".xlsx": "Excel 工作簿，便于筛选统计",
+    ".csv": "纯文本表格，通用性强",
+    ".json": "完整字段数据，便于程序处理",
+}
+
 # 机身标记固定在哪个角度：**左侧**（9 点方向 = 180°）。
 # 尼康 D5300 的模式转盘就是这样 —— 说明书「模式拨盘」那页的实物图里，
 # 那个缺口（标记）画在 AUTO 的左边。拨盘是"盘面转、标记不动"。
@@ -289,6 +298,10 @@ class FormatDial(QWidget):
     def current_full_name(self) -> str:
         return self.formats[self._index][2]
 
+    def current_description(self) -> str:
+        """当前格式的一行说明小字。"""
+        return DIAL_DESCRIPTIONS.get(self.formats[self._index][3], "")
+
     def set_current_suffix(self, suffix: str) -> bool:
         """按后缀设置档位（大小写无关）；找不到返回 False。
 
@@ -375,6 +388,22 @@ class FormatDial(QWidget):
         painter.rotate(spin)
         painter.translate(-center.x(), -center.y())
 
+        # 外环细齿纹（防滑滚花）：真实相机转盘边缘的一圈细竖纹，随盘面一起转。
+        # 用半透明白线压在深色外环和尼康黄扇形上，两种主题下都看得清。
+        ring_width = plate_r - face_r
+        tooth_count = 48
+        tooth_pen = QPen(QColor(255, 255, 255, 54), max(1.1, radius * 0.014),
+                         Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        painter.setPen(tooth_pen)
+        tooth_out = plate_r - 0.6
+        tooth_in = face_r + ring_width * 0.36
+        for tooth in range(tooth_count):
+            radians_t = 2.0 * math.pi * tooth / tooth_count
+            painter.drawLine(QPointF(center.x() + tooth_in * math.cos(radians_t),
+                                     center.y() + tooth_in * math.sin(radians_t)),
+                             QPointF(center.x() + tooth_out * math.cos(radians_t),
+                                     center.y() + tooth_out * math.sin(radians_t)))
+
         for index, (abbr, _short, _full, _suffix) in enumerate(self.formats):
             angle = self._angle_for(index)
             active = index == self._index
@@ -410,13 +439,23 @@ class FormatDial(QWidget):
 
         painter.restore()
 
-        # 机身标记：固定在**左侧**（盘面转到位，当前档永远落在那里）
-        radians = math.radians(MARK_ANGLE)
-        tip = face_r - max(20.0, radius * 0.42)
-        painter.setPen(QPen(WHITE, max(2.0, radius * 0.028), Qt.PenStyle.SolidLine,
-                            Qt.PenCapStyle.RoundCap))
-        painter.drawLine(center, QPointF(center.x() + tip * math.cos(radians),
-                                         center.y() + tip * math.sin(radians)))
+        # 机身标记：固定在**左侧**（盘面转到位，当前档永远落在那里）。
+        # 画成一颗朝左的白色小三角（◀），压在外环的尼康黄扇形上；加一圈深色
+        # 描边，否则白三角落在亮黄上对比不够。它不随盘面转，只标"挡位就在这"。
+        ring_width = plate_r - face_r
+        apex_r = plate_r - max(2.4, ring_width * 0.20)
+        base_r = apex_r - max(7.5, ring_width * 0.86)
+        half_h = max(3.4, ring_width * 0.42)
+        marker = QPainterPath()
+        marker.moveTo(center.x() - apex_r, center.y())
+        marker.lineTo(center.x() - base_r, center.y() - half_h)
+        marker.lineTo(center.x() - base_r, center.y() + half_h)
+        marker.closeSubpath()
+        painter.setPen(QPen(self._ring.darker(135), max(1.2, radius * 0.016),
+                            Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                            Qt.PenJoinStyle.RoundJoin))
+        painter.setBrush(QBrush(WHITE))
+        painter.drawPath(marker)
 
         # 轴心：白圆 + 一个跟盘面同色系但更深的点。
         # 不能写死深色 —— 深色主题下盘面本身是亮的，写死会失去对比。

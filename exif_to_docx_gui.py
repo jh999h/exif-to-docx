@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -34,6 +35,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -92,6 +94,8 @@ DEFAULT_OUTPUT = Path("output") / "exif_report.docx"
 # 右侧字段抽屉展开后的宽度、日志区展开后的高度（都用 maximumWidth/Height 做动画）
 FIELDS_PANEL_WIDTH = 250
 LOG_EXPANDED_HEIGHT = 170
+LOG_MIN_HEIGHT = 48              # 窗口矮时日志区允许压缩到这里，不能把拨盘 / 卡片挤出边界
+DIAL_SIZE = 128                  # 拨盘固定正方形尺寸，不随窗口缩放（相机转盘是固定大小的实体）
 PANEL_ANIMATION_MS = 180          # 与主题过渡同一个时长，手感一致
 CLOSE_WAIT_MS = 5000              # 关窗口时等工作线程收尾的最长时间（毫秒）
 
@@ -102,7 +106,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME} · Word / Excel / PDF · v{APP_VERSION}")
         self.setAcceptDrops(True)
         self.resize(900, 660)
-        self.setMinimumSize(720, 520)
+        # 最小高度要容得下拨盘卡片 + 日志区的最小高度，否则布局会把拨盘压扁。
+        self.setMinimumSize(720, 630)
 
         self.settings = QSettings("exif-to-docx", "report")
         self.last_dir = str(self.settings.value("last_dir", str(Path.home())))
@@ -139,6 +144,9 @@ class MainWindow(QMainWindow):
         # 输出格式用拨盘选（相机模式转盘那种手感），拨动时有咔哒声。
         # 它和输出路径框的后缀是双向同步的，见 _on_format_changed / _on_output_edited。
         self.format_dial = FormatDial()
+        # 固定成 128×128 的正方形：拨盘不随窗口缩放，也不能被布局纵向压扁
+        # （以前窗口矮 / 日志展开时会被压成 128×96，画出来也跟着变小）。
+        self.format_dial.setFixedSize(DIAL_SIZE, DIAL_SIZE)
         self.format_dial.set_muted(not self._as_bool(self.settings.value("dial_sound", True)))
         self.format_dial.set_current_suffix(Path(self.output.text()).suffix or ".docx")
         self.format_dial.formatChanged.connect(self._on_format_changed)
@@ -202,20 +210,36 @@ class MainWindow(QMainWindow):
         self.open_button = QPushButton("打开报告")
         self.open_button.setObjectName("secondaryButton")
         self.open_button.setEnabled(False)
+        self.open_button.setVisible(False)       # 完成之后才出现
         self.open_button.clicked.connect(self.open_report)
         self.folder_button = QPushButton("打开文件夹")
         self.folder_button.setObjectName("secondaryButton")
+        self.folder_button.setEnabled(False)
+        self.folder_button.setVisible(False)     # 完成之后才出现
         self.folder_button.clicked.connect(self.open_folder)
-        self.log_button = QPushButton("打开日志")
+        self.log_button = QPushButton("日志目录")
         self.log_button.setObjectName("secondaryButton")
         self.log_button.clicked.connect(self.open_logs)
         self._refresh_log_button()
 
+        # 进度区：6px 进度条 + 下面单独一行进度文字（当前文件 / 百分比 / 剩余时间）；
+        # 工具状态（ExifTool / FFmpeg）再隔一条细分隔线单独放最底下。
+        # 以前百分比文字压在 4px 的进度条上根本显示不出来，还和工具状态挤在一起。
         self.progress = QProgressBar()
-        self.progress.setTextVisible(True)
-        self.progress.setFormat("准备中…")
-        self.status = QLabel(self.tool_status())
+        self.progress.setTextVisible(False)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.status = QLabel("准备就绪")
         self.status.setObjectName("statusLabel")
+        # 长文件名不要把窗口撑宽（窗口变宽时文字最多被截断，不撑破布局）
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.tool_label = QLabel(self.tool_status())
+        self.tool_label.setObjectName("toolStatus")
+        divider = QFrame()
+        divider.setObjectName("divider")
+        divider.setFrameShape(QFrame.Shape.NoFrame)
+        divider.setFixedHeight(1)
         self.log = QTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("处理日志会显示在这里…")
@@ -226,21 +250,24 @@ class MainWindow(QMainWindow):
         self.log.setMaximumHeight(0)
         self.log.setVisible(False)
 
-        # 日志区的展开 / 收起开关（跟"打开日志"按钮是两码事：那个是打开日志目录）
-        self.log_toggle = QPushButton("日志")
+        # 日志区的展开 / 收起开关（跟"日志目录"按钮是两码事：那个是打开日志目录）
+        self.log_toggle = QPushButton("展开日志")
         self.log_toggle.setObjectName("secondaryButton")
         self.log_toggle.setCheckable(True)
         self.log_toggle.setToolTip("展开 / 收起下面的运行日志")
         self.log_toggle.toggled.connect(self._set_log_visible)
 
+        # 按钮栏平时只留主按钮 + 两个日志按钮；停止 / 打开报告 / 打开文件夹
+        # 按状态出现（见 _set_running），隐藏的按钮不占位置。
+        self.stop_button.setVisible(False)
         buttons = QHBoxLayout()
-        buttons.setSpacing(10)
-        buttons.addWidget(self.start_button, 2)
-        buttons.addWidget(self.stop_button, 1)
-        buttons.addWidget(self.open_button, 1)
-        buttons.addWidget(self.folder_button, 1)
-        buttons.addWidget(self.log_button, 1)
-        buttons.addWidget(self.log_toggle, 1)
+        buttons.setSpacing(8)
+        buttons.addWidget(self.start_button, 1)
+        buttons.addWidget(self.stop_button)
+        buttons.addWidget(self.open_button)
+        buttons.addWidget(self.folder_button)
+        buttons.addWidget(self.log_button)
+        buttons.addWidget(self.log_toggle)
 
         title = QLabel("照片 EXIF 整理器")
         title.setObjectName("title")
@@ -257,8 +284,10 @@ class MainWindow(QMainWindow):
         header.addWidget(self.theme_box)
 
         layout = QVBoxLayout()
-        layout.setContentsMargins(30, 24, 30, 24)
-        layout.setSpacing(12)
+        # 上下边距和间距收紧一点：真实字体（微软雅黑 9pt）下各标签更高，
+        # 要给「拨盘 128px + 展开的日志区最小 48px」在最小窗口 630px 高度里留出余量。
+        layout.setContentsMargins(30, 20, 30, 20)
+        layout.setSpacing(10)
         layout.addLayout(header)
         layout.addWidget(subtitle)
         # 拆成三张卡：文件（输入/输出）、输出格式（拨盘）、选项。
@@ -269,6 +298,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         layout.addWidget(self.progress)
         layout.addWidget(self.status)
+        layout.addWidget(divider)
+        layout.addWidget(self.tool_label)
         # 日志区**不给 stretch**：它的高度由折叠动画控制（0 ↔ LOG_EXPANDED_HEIGHT）
         layout.addWidget(self.log)
 
@@ -466,6 +497,9 @@ class MainWindow(QMainWindow):
 
         self.format_label = QLabel(self.format_dial.current_full_name())
         self.format_label.setObjectName("formatName")     # QSS 里放大加粗
+        # 格式名下面的一行说明小字（用强调色），帮用户理解各格式的用途
+        self.format_desc = QLabel(self.format_dial.current_description())
+        self.format_desc.setObjectName("formatDesc")
         self.sound_box = QCheckBox("拨盘咔哒声")
         self.sound_box.setChecked(self._as_bool(self.settings.value("dial_sound", True)))
         self.sound_box.toggled.connect(self._on_sound_toggled)
@@ -474,6 +508,8 @@ class MainWindow(QMainWindow):
 
         dial_side.addStretch(1)
         dial_side.addWidget(self.format_label)
+        dial_side.addWidget(self.format_desc)
+        dial_side.addSpacing(4)
         dial_side.addWidget(self.sound_box)
         dial_side.addWidget(hint)
         dial_side.addStretch(1)
@@ -642,7 +678,12 @@ class MainWindow(QMainWindow):
             self.log_toggle.blockSignals(False)
         self.settings.setValue("log_visible", visible)
         if visible:
+            # 展开时允许日志区在矮窗口里压缩到 LOG_MIN_HEIGHT，而不是挤压拨盘卡片
+            self.log.setMinimumHeight(LOG_MIN_HEIGHT)
             self.log.setVisible(True)
+        else:
+            # 收起时把最小高度放开，maximumHeight 动画才能平滑降到 0
+            self.log.setMinimumHeight(0)
         target = LOG_EXPANDED_HEIGHT if visible else 0
         if not animate:
             self.log.setMaximumHeight(target)
@@ -750,12 +791,17 @@ class MainWindow(QMainWindow):
             self._remember_dir(path)
             self.source.setText(path)
 
-    def _on_format_changed(self, suffix: str) -> None:
-        """拨盘转动：把输出路径的后缀跟着换掉，并更新说明文字。"""
+    def _refresh_format_labels(self) -> None:
+        """同步拨盘右侧的格式名、说明小字和拨盘 tooltip。"""
         self.format_label.setText(self.format_dial.current_full_name())
+        self.format_desc.setText(self.format_dial.current_description())
         self.format_dial.setToolTip(
             "拨动选择输出格式：拖拽旋转、点档位、滚轮或方向键都可以。\n"
             f"当前：{self.format_dial.current_full_name()}")
+
+    def _on_format_changed(self, suffix: str) -> None:
+        """拨盘转动：把输出路径的后缀跟着换掉，并更新说明文字。"""
+        self._refresh_format_labels()
         text = self.output.text().strip()
         if text:
             path = Path(text)
@@ -773,7 +819,7 @@ class MainWindow(QMainWindow):
         suffix = Path(text.strip()).suffix.lower()
         if suffix and suffix in OUTPUT_FILTERS and suffix != self.format_dial.current_suffix():
             self.format_dial.set_current_suffix(suffix)
-            self.format_label.setText(self.format_dial.current_full_name())
+            self._refresh_format_labels()
 
     def _on_sound_toggled(self, enabled: bool) -> None:
         self.format_dial.set_muted(not enabled)
@@ -854,11 +900,9 @@ class MainWindow(QMainWindow):
             return
 
         self.save_settings(source, output)
-        self._set_running(True)
         self.result = None
-        self.open_button.setEnabled(False)
+        self._set_running(True)
         self.progress.setRange(0, 0)
-        self.progress.setFormat("正在扫描照片…")
         self.started_at = time.monotonic()
         self.log.clear()
         self.status.setText("正在扫描照片目录…")
@@ -886,7 +930,14 @@ class MainWindow(QMainWindow):
 
     def _set_running(self, running: bool) -> None:
         self.start_button.setEnabled(not running)
+        # 停止只在运行中出现；打开报告 / 打开文件夹只在完成后出现（不占位置）
+        self.stop_button.setVisible(running)
         self.stop_button.setEnabled(running)
+        done = not running and self.result is not None
+        self.open_button.setVisible(done)
+        self.open_button.setEnabled(done and self.result.output_path.exists())
+        self.folder_button.setVisible(done)
+        self.folder_button.setEnabled(done)
         for widget in (self.source, self.output, self.format_dial, self.sound_box,
                        self.sort_box, self.thumbnails_box,
                        self.recursive_box, self.group_box, self.incremental_box, self.map_box,
@@ -900,8 +951,11 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, total)
         self.progress.setValue(current)
         remaining = self.estimate_remaining(current, total)
-        self.progress.setFormat(f"%p% · 预计剩余 {remaining}")
-        self.status.setText(f"{stage} {current}/{total}，预计剩余 {remaining}")
+        percent = round(current * 100 / total)
+        # worker 的 message 以 "照片文件名:" 开头（后面是字段摘要，进日志）
+        file_name = message.split(":", 1)[0].strip() or "…"
+        self.status.setText(
+            f"{stage} {file_name} · {current} / {total} 张 · {percent}% · 预计剩余 {remaining}")
         self.append_log(message)
 
     def append_log(self, message: str, level: str = "info") -> None:
@@ -938,7 +992,6 @@ class MainWindow(QMainWindow):
         self._set_running(False)
         self.progress.setRange(0, max(1, result.total))
         self.progress.setValue(result.total)
-        self.progress.setFormat("100% · 已完成")
         self.status.setText(f"生成完成：成功 {result.succeeded}/{result.total} 张，用时 {result.elapsed:.1f} 秒。")
         self.append_log(f"已保存：{result.output_path}")
         if result.stats is not None:
@@ -968,14 +1021,12 @@ class MainWindow(QMainWindow):
 
     def failed(self, message: str):
         self._set_running(False)
-        self.progress.setFormat("处理失败")
         self.status.setText("生成失败。")
         self.append_log(message, level="error")
         QMessageBox.critical(self, "生成失败", message)
 
     def cancelled(self):
         self._set_running(False)
-        self.progress.setFormat("已取消")
         self.status.setText("已取消，临时文件已清理。")
         self.append_log("任务已取消。")
 

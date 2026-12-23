@@ -89,6 +89,121 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(window.stop_button.isEnabled())
         window.close()
 
+    def test_idle_bar_only_shows_primary_and_log_buttons(self):
+        """按钮栏平时只留主按钮 + 日志按钮；停止 / 打开报告等不占位置。"""
+        window = gui.MainWindow()
+        try:
+            self.assertFalse(window.start_button.isHidden())
+            self.assertTrue(window.stop_button.isHidden(), "没在运行就不该出现停止按钮")
+            self.assertTrue(window.open_button.isHidden(), "还没完成就不该出现打开报告")
+            self.assertTrue(window.folder_button.isHidden())
+            self.assertFalse(window.log_button.isHidden())
+            self.assertFalse(window.log_toggle.isHidden())
+            self.assertEqual(window.log_button.text(), "日志目录")
+            self.assertEqual(window.log_toggle.text(), "展开日志")
+        finally:
+            window.close()
+
+    def test_buttons_appear_by_run_state(self):
+        """运行中才出现停止；完成后换成打开报告 / 打开文件夹；再开新任务又收起。"""
+        from exif_core import ReportResult
+
+        window = gui.MainWindow()
+        try:
+            window._set_running(True)
+            self.assertFalse(window.stop_button.isHidden())
+            self.assertTrue(window.stop_button.isEnabled())
+            self.assertTrue(window.open_button.isHidden())
+            self.assertTrue(window.folder_button.isHidden())
+
+            output = self.workdir / "state.docx"
+            output.write_bytes(b"x")
+            window.result = ReportResult(output_path=output, total=1, succeeded=1)
+            window._set_running(False)
+            self.assertTrue(window.stop_button.isHidden())
+            self.assertFalse(window.open_button.isHidden())
+            self.assertFalse(window.folder_button.isHidden())
+            self.assertTrue(window.open_button.isEnabled())
+            self.assertTrue(window.folder_button.isEnabled())
+
+            # 开始下一轮时，上一轮的报告按钮要收起来
+            window.result = None
+            window._set_running(True)
+            self.assertTrue(window.open_button.isHidden())
+            self.assertTrue(window.folder_button.isHidden())
+        finally:
+            window.close()
+
+    def test_dial_stays_square_and_inside_card_when_window_resizes(self):
+        """回归：窗口缩小 / 展开日志时，拨盘不能被布局压扁，也不能被卡片裁掉。
+
+        用和正式启动一样的应用字体来跑 —— 默认离屏字体量出来的行高偏矮，
+        会漏掉真实环境里"标签更高把卡片挤出窗口"的情况。
+        """
+        window = gui.MainWindow()
+        original_font = self.app.font()
+        original = window.settings.value("log_visible")
+        try:
+            self.app.setFont(gui.build_ui_font(original_font))
+            window.show()
+            card = window.format_dial.parentWidget()
+            for log_visible in (False, True):
+                window._set_log_visible(log_visible, animate=False)
+                for size in ((900, 660), (720, 630),
+                             (window.minimumWidth(), window.minimumHeight())):
+                    window.resize(*size)
+                    self.app.processEvents()
+                    self.assertEqual(
+                        (window.format_dial.width(), window.format_dial.height()),
+                        (gui.DIAL_SIZE, gui.DIAL_SIZE),
+                        f"拨盘被压扁了：窗口 {size}，日志 {'展开' if log_visible else '收起'}")
+                    self.assertTrue(
+                        card.rect().contains(window.format_dial.geometry()),
+                        "拨盘超出了格式卡片边界："
+                        f"窗口 {size}，日志 {'展开' if log_visible else '收起'}，"
+                        f"拨盘 {window.format_dial.geometry()}，卡片 {card.rect()}")
+                if log_visible:
+                    self.assertGreaterEqual(window.log.height(), gui.LOG_MIN_HEIGHT)
+        finally:
+            self.app.setFont(original_font)
+            window.settings.setValue("log_visible", original)
+            window.close()
+
+    def test_progress_text_has_its_own_line(self):
+        """进度条不放字；当前文件 + 百分比单独一行，工具状态另起一行。"""
+        window = gui.MainWindow()
+        try:
+            self.assertFalse(window.progress.isTextVisible())
+            self.assertTrue(window.tool_label.text().startswith("ExifTool："))
+            self.assertNotIn("ExifTool", window.status.text(),
+                             "进度文字里不该再混着工具状态")
+            window.started_at = time.monotonic()
+            window.on_progress("读取信息", 38, 100,
+                               "IMG_0042.jpg: 2023:06:01 / 相机 / 镜头 / 焦距: 50mm / GPS: 空, 空")
+            self.assertEqual(window.progress.maximum(), 100)
+            self.assertEqual(window.progress.value(), 38)
+            text = window.status.text()
+            self.assertIn("IMG_0042.jpg", text)
+            self.assertIn("38 / 100", text)
+            self.assertIn("38%", text)
+        finally:
+            window.close()
+
+    def test_format_description_follows_dial(self):
+        """拨盘右侧格式名下方要跟着换说明小字。"""
+        from format_dial import DIAL_DESCRIPTIONS, DIAL_FORMATS
+
+        window = gui.MainWindow()
+        try:
+            index = next(i for i, item in enumerate(DIAL_FORMATS) if item[3] == ".xlsx")
+            window.format_dial._commit(index, audible=False)
+            self.assertEqual(window.format_label.text(), "Excel 工作簿")
+            self.assertEqual(window.format_desc.text(), DIAL_DESCRIPTIONS[".xlsx"])
+            self.assertTrue(all(DIAL_DESCRIPTIONS.get(item[3]) for item in DIAL_FORMATS),
+                            "五个格式都要有说明小字")
+        finally:
+            window.close()
+
     def test_drop_sets_source(self):
         window = gui.MainWindow()
         event = DropEventStub(self.photos)
@@ -724,6 +839,16 @@ class ThemeTransitionTests(unittest.TestCase):
         window.theme_box.blockSignals(True)
         window.theme_box.setCurrentIndex(window.theme_box.findData(mode))
         window.theme_box.blockSignals(False)
+
+    def test_accent_is_amber(self):
+        """强调色换成琥珀色（与拨盘尼康黄同色系），进度条加高到 6px。"""
+        self.assertEqual(gui.THEME_LIGHT["accent"].upper(), "#BA7517")
+        self.assertEqual(gui.THEME_DARK["accent"].upper(), "#E8A33D")
+        for tokens in (gui.THEME_LIGHT, gui.THEME_DARK):
+            qss = gui.build_style_sheet(tokens)
+            self.assertIn(tokens["accent"], qss)
+            self.assertIn("min-height: 6px", qss)
+            self.assertIn("QLabel#formatDesc", qss)
 
     def test_blend_color(self):
         self.assertEqual(gui.blend_color("#000000", "#FFFFFF", 0.5), "#808080")

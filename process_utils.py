@@ -22,7 +22,7 @@ EXIFTOOL_NAMES = ("exiftool", "exiftool.exe")
 FFMPEG_NAMES = ("ffmpeg", "ffmpeg.exe")
 
 APP_NAME = "EXIF 照片信息整理器"
-APP_VERSION = "2.8.8"
+APP_VERSION = "2.9.0"
 
 # 程序需要搜索工具的位置：源码目录、打包后的可执行文件目录、PyInstaller 解包目录。
 #
