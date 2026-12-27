@@ -67,9 +67,9 @@
 `dist\exif_to_docx.exe` —— **就这一个文件**，拷到哪儿都能用：
 
 - **ExifTool 已经打进包里了**（源文件在 `vendor\exiftool\`），不用再单独准备 `exiftool.exe` 和 `exiftool_files\`；
-- 运行时会在**它自己所在的目录**解压出一个临时文件夹（约 170 MB），退出时自动删除。
-  所以它必须放在**可写**的位置 —— 只读盘、光盘、`C:\Program Files\` 下面会起不来；
-- 启动时多花 1～2 秒解压（SSD 上；机械盘会更久）；运行期间旁边会出现一个 `_MEIxxxxxx` 文件夹，
+- 运行时会在**系统临时目录**（`%TEMP%`）解压出一个临时文件夹（约 170 MB），退出时自动删除。
+  所以 exe 可以放在任意位置（包括只读盘、`C:\Program Files\`）；
+- 启动时多花 1～2 秒解压（SSD 上；机械盘会更久）；运行期间 `%TEMP%` 里会出现一个 `_MEIxxxxxx` 文件夹，
   正常退出自动删除，被强制结束而残留时手动删掉即可。
 
 用法：
@@ -225,13 +225,13 @@ build_windows.bat onedir     # 文件夹版 dist\exif_to_docx\exif_to_docx.exe�
 | --- | --- | --- |
 | 产物 | 一个 exe | 一个目录（近 1800 个文件） |
 | 启动 | 慢 1～2 秒（要先解压） | 几乎瞬时 |
-| 临时文件 | 在 exe 所在目录解压约 170 MB，退出时自动删 | 不写 |
-| 要求 | 所在目录**必须可写** | 无 |
+| 临时文件 | 在系统临时目录（`%TEMP%`）解压约 170 MB，退出时自动删 | 不写 |
+| 要求 | 无（放哪儿都能运行） | 无 |
 
-单文件版默认解压到 exe 所在目录（用来规避 `%TEMP%` 建不了目录的环境）；想指定别处：
+单文件版默认解压到系统临时目录（`%TEMP%`）；想指定别处：
 
 ```powershell
-set EXIF_RUNTIME_TMPDIR=D:\runtime        # "." 表示 exe 所在目录（默认）
+set EXIF_RUNTIME_TMPDIR=D:\runtime        # "." 表示 exe 所在目录
 build_windows.bat
 ```
 

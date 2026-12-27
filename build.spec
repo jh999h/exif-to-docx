@@ -1,14 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller 打包配置（项目里唯一的一份）。
+r"""PyInstaller 打包配置（项目里唯一的一份）。
 
 **默认构建单文件**：``dist/exif_to_docx.exe`` —— 拿到的就是一个文件，
 ExifTool 也已经打进去了（见下面 ``vendor/exiftool`` 那一段）。
 想要旧的 onedir 目录版：设 ``EXIF_BUILD_ONEFILE=0`` 再打包。
 
-单文件版运行时**解压到 exe 自己所在的目录**（``runtime_tmpdir="."``），不走
-``%TEMP%`` —— 有些环境（被别的程序拉起的子进程、公司策略、杀软）不允许在临时
-目录里新建目录，会报 "Could not create temporary directory!"。代价是 exe 必须
-放在**可写**位置（只读盘、光盘上起不来），而且每次启动都要解压一遍。
+单文件版运行时默认解压到系统临时目录（``%TEMP%``，即 PyInstaller 的默认行为
+``runtime_tmpdir=None``），退出时自动删除；不再解压到 exe 旁边，所以 exe 可以放在
+任意位置（包括只读盘、``C:\Program Files\``）。想指定别处可用环境变量
+``EXIF_RUNTIME_TMPDIR``（``"."`` 表示 exe 所在目录）。
 
 为什么不再用 ``collect_submodules("PyQt6")``：那会把 QtQuick、QtQml、
 QtPdf、QtMultimedia、QtDesigner 等全部塞进包里（原来的 exe 有 107MB），
@@ -28,8 +28,9 @@ except ImportError:  # pragma: no cover
 
 # 默认单文件。要回到 onedir 目录版就设 EXIF_BUILD_ONEFILE=0。
 onefile = os.environ.get("EXIF_BUILD_ONEFILE", "1").lower() not in {"0", "false", "no", "off"}
-# 解压位置：默认 "." —— 启动时的当前目录，双击运行时就是 exe 所在目录，规避 %TEMP%。
-runtime_tmpdir = os.environ.get("EXIF_RUNTIME_TMPDIR") or ("." if onefile else None)
+# 解压位置：默认 None = 系统临时目录（%TEMP%）。可用 EXIF_RUNTIME_TMPDIR 覆盖，
+# 例如 "." 表示启动时的当前目录（双击运行时即 exe 所在目录）。
+runtime_tmpdir = os.environ.get("EXIF_RUNTIME_TMPDIR") or None
 icon = "assets/icon.ico" if Path("assets/icon.ico").is_file() else None
 version = "assets/version_info.txt" if Path("assets/version_info.txt").is_file() else None
 

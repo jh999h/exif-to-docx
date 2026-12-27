@@ -31,12 +31,11 @@ if not exist "assets\icon.ico" (
 echo [3/4] 打包（第一次会比较慢，请耐心等待）...
 if defined ONEDIR (
     set "EXIF_BUILD_ONEFILE=0"
-    set "EXIF_RUNTIME_TMPDIR="
     set "TARGET=dist\exif_to_docx\exif_to_docx.exe"
 ) else (
-    rem 单文件版默认解压到 exe 所在目录，规避“%TEMP% 建不了目录”的环境。
+    rem 单文件版默认解压到系统临时目录（%TEMP%），退出时自动删除。
+    rem 想解压到别处：打包前先 set EXIF_RUNTIME_TMPDIR=...（"." = exe 所在目录）。
     set "EXIF_BUILD_ONEFILE=1"
-    set "EXIF_RUNTIME_TMPDIR=."
     set "TARGET=dist\exif_to_docx.exe"
 )
 python -m PyInstaller --noconfirm --clean build.spec
